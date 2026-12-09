@@ -81,3 +81,8 @@ def test_info_null_timestamps_and_missing_local_timeline(read_info):
     for host in ('missing', 'empty', 'invalid'):
         assert info['synchronous_standby_names'][host]['last_update'] is None
     assert info['timeline'] == {'zk': 3, 'db': None}
+
+
+def test_info_zero_wal_receipt_time_keeps_raw_value(read_info):
+    info = read_info(ZkState(), {'wal_receiver': {'last_msg_receipt_time_msec': 0}})
+    assert info['wal_receiver']['last_msg_receipt_time'] == [{'ts': 0}, {'time': None}]

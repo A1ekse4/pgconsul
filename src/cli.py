@@ -361,7 +361,9 @@ def _show_info(opts, conf):
 
     receiver = info.get('wal_receiver')
     if receiver is not None and 'last_msg_receipt_time_msec' in receiver:
-        receiver['last_msg_receipt_time'] = _info_timestamp(receiver.pop('last_msg_receipt_time_msec'), 1000)
+        receipt_ms = receiver.pop('last_msg_receipt_time_msec')
+        # The WAL receiver query reports an unknown receipt time as zero.
+        receiver['last_msg_receipt_time'] = [{'ts': receipt_ms}, {'time': None}] if receipt_ms == 0 else _info_timestamp(receipt_ms, 1000)
 
     info['synchronous_standby_names'] = {
         host: {'value': value, 'last_update': _info_timestamp(ts)}
