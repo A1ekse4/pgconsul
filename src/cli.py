@@ -235,10 +235,11 @@ def reset_all(opts, conf):
 
 
 def _info_timestamp(value, divisor=1):
-    if value is None:
+    try:
+        timestamp = float(value)
+    except (TypeError, ValueError):
         return None
-    ts = float(value) / divisor
-    return [{'ts': ts}, {'time': datetime.fromtimestamp(ts, timezone.utc).isoformat()}]
+    return [{'ts': value}, {'time': datetime.fromtimestamp(timestamp / divisor, timezone.utc).isoformat()}]
 
 
 def show_info(opts, conf):
@@ -262,12 +263,6 @@ def _show_info(opts, conf):
         last_failover_path = zk.LAST_FAILOVER_TIME_PATH
     if state.maintenance.status is None:
         zk_state[maintenance_path] = None
-    else:
-        maintenance = zk_state[maintenance_path]
-        maintenance['since'] = _info_timestamp(maintenance.pop('ts'))
-
-    for field in (last_failover_path, Zookeeper.LAST_SWITCHOVER_TIME_PATH):
-        zk_state[field] = _info_timestamp(zk_state[field])
 
     if opts.short:
         return {
@@ -278,8 +273,14 @@ def _show_info(opts, conf):
             'replics_info': _short_replica_infos(state.replics_info),
         }
 
+    if state.maintenance.status is not None:
+        zk_state[maintenance_path] = {'status': state.maintenance.status, 'since': _info_timestamp(state.maintenance.ts)}
+    for field in (last_failover_path, Zookeeper.LAST_SWITCHOVER_TIME_PATH):
+        zk_state[field] = _info_timestamp(zk_state[field])
+
     db_state = _get_db_state(conf)
-    info = {**db_state, **zk_state, 'timeline_local': db_state.get('timeline')}
+    info = {**db_state, **zk_state}
+    info['timeline'] = {'zk': state.timeline, 'db': db_state.get('timeline')}
     for replica in info['replics_info'] or []:
         for field, name, divisor in (('backend_start_ts', 'backend_start', 1), ('reply_time_ms', 'reply_time', 1000)):
             if field in replica:
@@ -288,8 +289,6 @@ def _show_info(opts, conf):
     receiver = info.get('wal_receiver')
     if receiver is not None and 'last_msg_receipt_time_msec' in receiver:
         receiver['last_msg_receipt_time'] = _info_timestamp(receiver.pop('last_msg_receipt_time_msec'), 1000)
-    if receiver is not None and 'conninfo' in receiver:
-        receiver['conninfo'] = dict(part.split('=', 1) for part in (receiver['conninfo'] or '').split() if '=' in part)
 
     info['synchronous_standby_names'] = {
         host: {'value': value, 'last_update': _info_timestamp(ts)}
